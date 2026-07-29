@@ -1,0 +1,1141 @@
+﻿@{
+    ViewData["Title"] = "Private Chats";
+    var allUsers = ViewBag.AllUsers as List<WhatsApp.Models.AppUser>;
+    var privateChats = ViewBag.PrivateChats as List<WhatsApp.Models.PrivateChat>;
+    var currentChatId = ViewBag.CurrentChatId;
+    var unreadCount = ViewBag.UnreadCount;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"]</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0f2f5; }
+        
+        .private-chat-container { height: 100vh; display: flex; flex-direction: column; }
+        .chat-header { background: #075e54; color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; }
+        .chat-header h4 { margin: 0; }
+        .chat-body { flex: 1; display: flex; overflow: hidden; }
+        .chat-sidebar { width: 320px; background: white; border-right: 1px solid #dee2e6; overflow-y: auto; }
+        .chat-main { flex: 1; display: flex; flex-direction: column; background: #e5ddd5; }
+        .chat-messages { flex: 1; overflow-y: auto; padding: 20px; }
+        .chat-input { padding: 15px; background: white; border-top: 1px solid #dee2e6; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .chat-input input[type="text"] { flex: 1; padding: 10px; border-radius: 20px; border: 1px solid #dee2e6; outline: none; min-width: 100px; }
+        .chat-input input[type="text"]:focus { border-color: #075e54; }
+        .chat-input .file-upload-wrapper { position: relative; display: inline-block; }
+        .chat-input .file-upload-wrapper input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+        .chat-input .file-upload-btn { background: #075e54; color: white; border: none; padding: 10px 15px; border-radius: 50%; cursor: pointer; font-size: 18px; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; }
+        .chat-input .file-upload-btn:hover { background: #054740; }
+        .chat-input .send-btn { border-radius: 50%; width: 50px; height: 50px; border: none; background: #075e54; color: white; font-size: 20px; cursor: pointer; }
+        .chat-input .send-btn:hover { background: #054740; }
+        
+        .message { margin-bottom: 10px; max-width: 70%; clear: both; }
+        .message.sent { float: right; }
+        .message.received { float: left; }
+        .message .bubble { padding: 10px 15px; border-radius: 15px; display: inline-block; max-width: 100%; }
+        .message.sent .bubble { background: #dcf8c6; }
+        .message.received .bubble { background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        .message .time { font-size: 11px; color: #999; margin-top: 3px; }
+        .message .file-attachment { margin-top: 5px; }
+        .message .file-attachment a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; background: #f0f0f0; border-radius: 8px; text-decoration: none; color: #333; font-size: 14px; }
+        .message .file-attachment a:hover { background: #e0e0e0; }
+        .message .file-attachment img { max-width: 200px; max-height: 200px; border-radius: 8px; cursor: pointer; border: 1px solid #ddd; }
+        .message .file-attachment img:hover { opacity: 0.9; }
+        .message .file-icon { font-size: 24px; }
+        .message .file-size { font-size: 11px; color: #999; margin-left: 5px; }
+        
+        .chat-item { padding: 15px; cursor: pointer; border-bottom: 1px solid #e9ecef; display: flex; align-items: center; }
+        .chat-item:hover { background: #f8f9fa; }
+        .chat-item.active { background: #e9ecef; }
+        .chat-item .avatar { width: 45px; height: 45px; border-radius: 50%; background: #075e54; color: white; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-right: 12px; flex-shrink: 0; }
+        .chat-item .chat-info { flex: 1; min-width: 0; }
+        .chat-item .chat-name { font-weight: 600; font-size: 16px; }
+        .chat-item .chat-last-message { color: #666; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .chat-item .chat-time { font-size: 12px; color: #999; }
+        .chat-item .unread-badge { background: #075e54; color: white; border-radius: 50%; padding: 2px 8px; font-size: 12px; margin-left: 5px; }
+        
+        .start-chat-section { padding: 15px; border-bottom: 1px solid #dee2e6; background: white; }
+        .start-chat-section select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; }
+        .start-chat-section button { margin-top: 10px; width: 100%; padding: 10px; background: #075e54; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .start-chat-section button:hover { background: #054740; }
+        
+        .no-chats { text-align: center; color: #999; padding: 40px; }
+        .no-chats h5 { margin-bottom: 10px; }
+        
+        .image-preview-modal { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.9); justify-content: center; align-items: center; }
+        .image-preview-modal img { max-width: 90%; max-height: 90%; border-radius: 5px; }
+        .image-preview-modal .close-preview { position: absolute; top: 20px; right: 35px; color: #fff; font-size: 40px; font-weight: bold; cursor: pointer; }
+        .image-preview-modal .close-preview:hover { color: #ccc; }
+        
+        .file-upload-progress { display: none; width: 100%; padding: 5px; background: #f0f0f0; border-radius: 5px; margin-top: 5px; }
+        .file-upload-progress .progress-bar { height: 8px; background: #075e54; border-radius: 5px; transition: width 0.3s; width: 0%; }
+        .connection-status { padding: 5px 15px; border-radius: 20px; font-size: 12px; font-weight: bold; margin-left: 10px; }
+        .connection-status.connected { background: #28a745; color: white; }
+        .connection-status.disconnected { background: #dc3545; color: white; }
+        .loading-spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid #f3f3f3; border-top: 3px solid #075e54; border-radius: 50%; animation: spin 1s linear infinite; }
+        @@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .toast { position: fixed; bottom: 20px; right: 20px; padding: 15px 25px; border-radius: 8px; z-index: 2000; display: none; max-width: 350px; color: white; }
+        .toast.error { background: #dc3545; }
+        .toast.success { background: #28a745; }
+        .toast.info { background: #17a2b8; }
+        .unread-indicator { color: #075e54; font-weight: bold; margin-left: 5px; }
+        
+        .nav-links { display: flex; gap: 15px; align-items: center; }
+        .nav-links a { color: white; text-decoration: none; opacity: 0.8; }
+        .nav-links a:hover { opacity: 1; }
+        .nav-links a.active { opacity: 1; border-bottom: 2px solid white; }
+        
+        /* Video Call UI */
+        .call-btn {
+            background: #075e54;
+            color: white;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-left: 8px;
+        }
+        .call-btn:hover { background: #054740; }
+        
+        .video-call-container {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #1a1a2e;
+            z-index: 9999;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .video-call-container.active { display: flex; }
+
+        .video-call-header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 18px;
+            z-index: 10;
+        }
+
+        .video-call-videos {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            padding: 20px;
+        }
+
+        .video-call-videos video {
+            width: 100%;
+            max-width: 600px;
+            max-height: 70vh;
+            background: #000;
+            border-radius: 12px;
+            object-fit: cover;
+        }
+
+        .video-call-controls {
+            position: absolute;
+            bottom: 40px;
+            display: flex;
+            gap: 20px;
+            z-index: 10;
+        }
+
+        .video-call-controls button {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            font-size: 24px;
+            transition: all 0.3s;
+        }
+
+        .video-call-controls .btn-end-call {
+            background: #dc3545;
+            color: white;
+        }
+        .video-call-controls .btn-end-call:hover { background: #c82333; }
+
+        .video-call-controls .btn-toggle-mic {
+            background: #6c757d;
+            color: white;
+        }
+        .video-call-controls .btn-toggle-mic:hover { background: #5a6268; }
+        .video-call-controls .btn-toggle-mic.muted { background: #dc3545; }
+
+        .video-call-controls .btn-toggle-video {
+            background: #6c757d;
+            color: white;
+        }
+        .video-call-controls .btn-toggle-video:hover { background: #5a6268; }
+        .video-call-controls .btn-toggle-video.video-off { background: #dc3545; }
+
+        .video-call-remote-name {
+            position: absolute;
+            bottom: 120px;
+            color: white;
+            font-size: 20px;
+            font-weight: bold;
+            z-index: 10;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+        }
+
+        .video-call-ringing {
+            position: absolute;
+            color: white;
+            font-size: 24px;
+            z-index: 10;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+            animation: pulse 1s ease-in-out infinite;
+        }
+
+        @@keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .incoming-call-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 9998;
+            justify-content: center;
+            align-items: center;
+        }
+        .incoming-call-modal.active { display: flex; }
+
+        .incoming-call-box {
+            background: #2d2d44;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        .incoming-call-box .caller-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: #075e54;
+            margin: 0 auto 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            color: white;
+        }
+
+        .incoming-call-box .caller-name {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .incoming-call-box .caller-status {
+            color: #aaa;
+            font-size: 16px;
+            margin-bottom: 25px;
+        }
+
+        .incoming-call-box .call-actions {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+        }
+
+        .incoming-call-box .call-actions button {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: none;
+            font-size: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .incoming-call-box .call-actions .btn-accept {
+            background: #28a745;
+            color: white;
+        }
+        .incoming-call-box .call-actions .btn-accept:hover { background: #218838; }
+
+        .incoming-call-box .call-actions .btn-reject {
+            background: #dc3545;
+            color: white;
+        }
+        .incoming-call-box .call-actions .btn-reject:hover { background: #c82333; }
+    </style>
+</head>
+<body>
+    <div class="private-chat-container">
+        <div class="chat-header">
+            <div>
+                <h4>💬 Private Chats</h4>
+                <small style="color: rgba(255,255,255,0.8);">@User.Identity?.Name</small>
+                <span id="connectionStatus" class="connection-status connected">✅ Connected</span>
+            </div>
+            <div class="nav-links">
+                <a href="/Chat">Group Chats</a>
+                <a href="/PrivateChat" class="active">Private Chats</a>
+                <a href="/Profile" style="color:white;opacity:0.8;text-decoration:none;">👤 Profile</a>
+                <a asp-controller="Account" asp-action="Logout" class="logout-btn" style="color: white; text-decoration: none; background: rgba(255,255,255,0.2); padding: 5px 15px; border-radius: 20px;">🚪 Logout</a>
+            </div>
+        </div>
+        
+        <div class="chat-body">
+            <!-- Sidebar -->
+            <div class="chat-sidebar">
+                <div class="start-chat-section">
+                    <h6>Start New Chat</h6>
+                    <select id="userSelect">
+                        <option value="">Select a user...</option>
+                        @if (allUsers != null)
+                        {
+                            var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                            foreach (var user in allUsers)
+                            {
+                                if (user.Id != currentUserId)
+                                {
+                                    <option value="@user.Id">@user.FullName (@user.UserName)</option>
+                                }
+                            }
+                        }
+                    </select>
+                    <button onclick="startNewChat()">💬 Start Chat</button>
+                </div>
+                
+                <div id="chatList">
+                    @if (privateChats != null && privateChats.Any())
+                    {
+                        foreach (var chat in privateChats)
+                        {
+                            var otherUser = chat.User1Id == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ? chat.User2 : chat.User1;
+                            string firstLetter = "?";
+                            if (otherUser != null && !string.IsNullOrEmpty(otherUser.FullName))
+                            {
+                                firstLetter = otherUser.FullName.Substring(0, 1).ToUpper();
+                            }
+                            <div class="chat-item @(currentChatId == chat.Id ? "active" : "")" data-chatid="@chat.Id" onclick="joinChat(@chat.Id)">
+                                <div class="avatar">@firstLetter</div>
+                                <div class="chat-info">
+                                    <div class="chat-name">@otherUser?.FullName</div>
+                                    <div class="chat-last-message">@(chat.LastMessageAt?.ToString("hh:mm tt") ?? "No messages")</div>
+                                </div>
+                                <div class="chat-time">@chat.CreatedAt.ToString("MMM d")</div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="no-chats">
+                            <h5>No private chats yet</h5>
+                            <p>Start a chat with someone using the dropdown above!</p>
+                        </div>
+                    }
+                </div>
+                
+                <hr />
+                <h6>👤 Users Online</h6>
+                <div id="userList">
+                    @if (allUsers != null && allUsers.Any())
+                    {
+                        var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                        foreach (var user in allUsers)
+                        {
+                            if (user.Id != currentUserId)
+                            {
+                                <div class="d-flex align-items-center mb-2">
+                                    @if (!string.IsNullOrEmpty(user.ProfilePictureUrl))
+                                    {
+                                        <img src="@user.ProfilePictureUrl" alt="@user.FullName" style="width:25px;height:25px;border-radius:50%;object-fit:cover;margin-right:10px;" />
+                                    }
+                                    else
+                                    {
+                                        <div class="rounded-circle bg-success me-2" style="width:25px;height:25px;display:flex;align-items:center;justify-content:center;color:white;font-size:12px;font-weight:bold;">
+                                            @(!string.IsNullOrEmpty(user.FullName) ? user.FullName.Substring(0, 1).ToUpper() : "?")
+                                        </div>
+                                    }
+                                    <span class="small">@user.FullName</span>
+                                    <span id="userStatus_@user.Id" style="margin-left:5px;font-size:10px;">@(user.IsOnline ? "🟢" : "⚪")</span>
+                                    <button class="call-btn" onclick="initiateCall('@user.Id', '@user.FullName')" title="Video Call">📹 Call</button>
+                                </div>
+                            }
+                        }
+                    }
+                </div>
+            </div>
+            
+            <!-- Main Chat Area -->
+            <div class="chat-main">
+                <div id="chatMessages" class="chat-messages">
+                    <div class="text-center text-muted my-5">
+                        <p>Select a chat to start messaging</p>
+                    </div>
+                </div>
+                <div class="chat-input">
+                    <div class="file-upload-wrapper">
+                        <button class="file-upload-btn" title="Upload File">📎</button>
+                        <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.txt" />
+                    </div>
+                    <input type="text" id="messageInput" placeholder="Type a message..." onkeypress="if(event.keyCode==13) sendMessage()" />
+                    <button class="send-btn" onclick="sendMessage()">➤</button>
+                    <div class="file-upload-progress" id="uploadProgress">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Image Preview Modal -->
+    <div id="imagePreviewModal" class="image-preview-modal" onclick="closeImagePreview()">
+        <span class="close-preview">&times;</span>
+        <img id="previewImage" src="" alt="Preview" />
+    </div>
+
+    <!-- Incoming Call Modal -->
+    <div id="incomingCallModal" class="incoming-call-modal">
+        <div class="incoming-call-box">
+            <div class="caller-avatar" id="callerAvatar">📞</div>
+            <div class="caller-name" id="callerName">Caller</div>
+            <div class="caller-status">Incoming call...</div>
+            <div class="call-actions">
+                <button class="btn-accept" onclick="acceptCall()">📞</button>
+                <button class="btn-reject" onclick="rejectCall()">❌</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Call Container -->
+    <div id="videoCallContainer" class="video-call-container">
+        <div class="video-call-header">
+            <span id="callDuration">00:00</span>
+        </div>
+        <div class="video-call-remote-name" id="remoteCallerName">Calling...</div>
+        <div class="video-call-ringing" id="ringingText">Ringing...</div>
+        <div class="video-call-videos">
+            <video id="remoteVideo" autoplay playsinline></video>
+        </div>
+        <div class="video-call-controls">
+            <button class="btn-toggle-mic" id="toggleMicBtn" onclick="toggleMic()">🎤</button>
+            <button class="btn-end-call" onclick="endCall()">📞</button>
+            <button class="btn-toggle-video" id="toggleVideoBtn" onclick="toggleVideo()">📹</button>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script>
+        // ========== Toast ==========
+        function showToast(msg, type) {
+            if (type === undefined) type = 'info';
+            var t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'toast ' + type;
+            t.style.display = 'block';
+            setTimeout(function() { t.style.display = 'none'; }, 4000);
+        }
+
+        // ========== Variables ==========
+        var connection = null;
+        var currentChatId = @(currentChatId);
+        var isConnected = false;
+        var currentUserId = '@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value';
+
+        // ========== SignalR ==========
+        function initSignalR() {
+            console.log('🔄 Initializing SignalR...');
+            
+            connection = new signalR.HubConnectionBuilder()
+                .withUrl('/chathub')
+                .withAutomaticReconnect()
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            // Existing events
+            connection.on("NewPrivateMessage", function (chatId) {
+                console.log('📩 New private message in chat:', chatId);
+                if (chatId === currentChatId) {
+                    loadMessages(currentChatId);
+                }
+                loadChats();
+            });
+
+            connection.on("PrivateChatDeleted", function (chatId) {
+                console.log('🗑️ Private chat deleted:', chatId);
+                if (chatId === currentChatId) {
+                    currentChatId = 0;
+                    document.getElementById('chatMessages').innerHTML = '<div class="text-center text-muted my-5"><p>Chat deleted.</p></div>';
+                }
+                loadChats();
+            });
+
+            // Video call events
+            connection.on("IncomingCall", function (data) {
+                console.log('📞 Incoming call from:', data.callerName);
+                showIncomingCall(data.callerId, data.callerName, data.callerProfilePicture);
+            });
+
+            connection.on("CallAccepted", function (calleeId) {
+                console.log('✅ Call accepted by:', calleeId);
+                document.getElementById('ringingText').style.display = 'none';
+                document.getElementById('remoteCallerName').textContent = 'Connected';
+                startCallTimer();
+            });
+
+            connection.on("CallRejected", function (callerId) {
+                console.log('❌ Call rejected by:', callerId);
+                showToast('Call rejected', 'info');
+                endCall();
+            });
+
+            connection.on("CallEnded", function (userId) {
+                console.log('📴 Call ended by:', userId);
+                showToast('Call ended', 'info');
+                endCall();
+            });
+
+            connection.on("ReceiveSignal", function (senderId, signalData) {
+                console.log('📡 Signal received from:', senderId);
+                handleSignal(signalData);
+            });
+
+            connection.onclose(function () {
+                isConnected = false;
+                document.getElementById('connectionStatus').textContent = '❌ Disconnected';
+                document.getElementById('connectionStatus').className = 'connection-status disconnected';
+            });
+
+            connection.start()
+                .then(function () {
+                    console.log('✅ SignalR Connected!');
+                    isConnected = true;
+                    document.getElementById('connectionStatus').textContent = '✅ Connected';
+                    document.getElementById('connectionStatus').className = 'connection-status connected';
+                    
+                    if (currentChatId > 0) {
+                        connection.invoke("JoinPrivateChat", currentChatId).catch(function(e) {});
+                    }
+                })
+                .catch(function (err) {
+                    console.error('❌ Connection failed:', err);
+                    document.getElementById('connectionStatus').textContent = '❌ Error';
+                    document.getElementById('connectionStatus').className = 'connection-status disconnected';
+                    setTimeout(initSignalR, 5000);
+                });
+        }
+
+        // ========== Load Chats ==========
+        function loadChats() {
+            fetch('/PrivateChat/GetChats')
+                .then(function(response) { return response.json(); })
+                .then(function(data) {
+                    if (data.success) {
+                        var list = document.getElementById('chatList');
+                        list.innerHTML = '';
+                        
+                        if (data.chats && data.chats.length > 0) {
+                            data.chats.forEach(function(chat) {
+                                addChatToUI(chat);
+                            });
+                        } else {
+                            list.innerHTML = '<div class="no-chats"><h5>No private chats yet</h5><p>Start a chat with someone!</p></div>';
+                        }
+                    }
+                })
+                .catch(function(err) {
+                    console.error('Load chats error:', err);
+                });
+        }
+
+        function addChatToUI(chat) {
+            var list = document.getElementById('chatList');
+            if (list.querySelector('[data-chatid="' + chat.id + '"]')) return;
+            
+            var userId = '@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value';
+            var otherUser = chat.user1Id === userId ? chat.user2 : chat.user1;
+            var userName = otherUser ? otherUser.fullName : 'Unknown';
+            var initial = (userName && userName.length > 0) ? userName.charAt(0).toUpperCase() : '?';
+            
+            var div = document.createElement('div');
+            div.className = 'chat-item' + (currentChatId === chat.id ? ' active' : '');
+            div.dataset.chatid = chat.id;
+            div.innerHTML = '<div class="avatar">' + initial + '</div>' +
+                '<div class="chat-info" onclick="joinChat(' + chat.id + ')">' +
+                    '<div class="chat-name">' + userName + '</div>' +
+                    '<div class="chat-last-message">' + (chat.lastMessageAt ? new Date(chat.lastMessageAt).toLocaleTimeString() : 'No messages') + '</div>' +
+                '</div>' +
+                '<div>' +
+                    '<button class="action-btn delete-btn" onclick="event.stopPropagation(); deleteChat(' + chat.id + ')" style="background:none;border:none;cursor:pointer;font-size:16px;color:#dc3545;">🗑️</button>' +
+                '</div>';
+            list.appendChild(div);
+        }
+
+        // ========== Join Chat ==========
+        function joinChat(chatId) {
+            if (currentChatId === chatId) return;
+            
+            if (connection && isConnected && currentChatId > 0) {
+                connection.invoke("LeavePrivateChat", currentChatId).catch(function(e) {});
+            }
+            
+            currentChatId = chatId;
+            
+            if (connection && isConnected) {
+                connection.invoke("JoinPrivateChat", chatId).catch(function(e) {});
+            }
+            
+            var items = document.querySelectorAll('.chat-item');
+            for (var i = 0; i < items.length; i++) {
+                items[i].classList.remove('active');
+            }
+            var active = document.querySelector('.chat-item[data-chatid="' + chatId + '"]');
+            if (active) active.classList.add('active');
+            
+            loadMessages(chatId);
+        }
+
+        // ========== Load Messages ==========
+        function loadMessages(chatId) {
+            document.getElementById('chatMessages').innerHTML = '<div class="text-center text-muted my-5"><div class="loading-spinner"></div><p>Loading...</p></div>';
+            
+            fetch('/PrivateChat/GetMessages?chatId=' + chatId)
+                .then(function(response) { return response.json(); })
+                .then(function(data) {
+                    if (data.success) {
+                        displayMessages(data.messages);
+                    } else {
+                        document.getElementById('chatMessages').innerHTML = '<div class="text-center text-muted my-5"><p>Error loading messages: ' + (data.message || 'Unknown error') + '</p></div>';
+                    }
+                })
+                .catch(function(err) {
+                    console.error('Load messages error:', err);
+                    document.getElementById('chatMessages').innerHTML = '<div class="text-center text-muted my-5"><p>Error loading messages</p></div>';
+                });
+        }
+
+        // ========== Start New Chat ==========
+        function startNewChat() {
+            var select = document.getElementById('userSelect');
+            var userId = select.value;
+            
+            if (!userId) {
+                showToast('Please select a user', 'error');
+                return;
+            }
+            
+            fetch('/PrivateChat/StartChat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'userId=' + encodeURIComponent(userId)
+            })
+            .then(function(response) { return response.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    showToast('Chat started!', 'success');
+                    loadChats();
+                    setTimeout(function() { joinChat(data.chatId); }, 500);
+                    select.value = '';
+                } else {
+                    showToast('Failed: ' + data.message, 'error');
+                }
+            })
+            .catch(function(err) {
+                console.error('Start chat error:', err);
+                showToast('Failed to start chat', 'error');
+            });
+        }
+
+        // ========== Send Message ==========
+        function sendMessage() {
+            var input = document.getElementById('messageInput');
+            var content = input.value.trim();
+            
+            if (!content) return;
+            if (!currentChatId) {
+                showToast('Select a chat first', 'error');
+                return;
+            }
+            
+            fetch('/PrivateChat/SendMessage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'chatId=' + currentChatId + '&content=' + encodeURIComponent(content)
+            })
+            .then(function(response) { return response.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    input.value = '';
+                    loadMessages(currentChatId);
+                } else {
+                    showToast('Failed: ' + data.message, 'error');
+                }
+            })
+            .catch(function(err) {
+                console.error('Send error:', err);
+                showToast('Failed to send message', 'error');
+            });
+        }
+
+        // ========== File Upload ==========
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            var files = e.target.files;
+            if (files.length === 0) return;
+            
+            var file = files[0];
+            
+            if (file.size > 10 * 1024 * 1024) {
+                showToast('File too large. Maximum 10MB.', 'error');
+                this.value = '';
+                return;
+            }
+            
+            var progressDiv = document.getElementById('uploadProgress');
+            var progressBar = document.getElementById('progressBar');
+            progressDiv.style.display = 'block';
+            progressBar.style.width = '0%';
+            
+            uploadFile(file);
+        });
+
+        function uploadFile(file) {
+            if (!currentChatId) {
+                showToast('Select a chat first', 'error');
+                document.getElementById('fileInput').value = '';
+                document.getElementById('uploadProgress').style.display = 'none';
+                return;
+            }
+            
+            var formData = new FormData();
+            formData.append('chatId', currentChatId);
+            formData.append('file', file);
+            
+            var xhr = new XMLHttpRequest();
+            
+            xhr.upload.addEventListener('progress', function(e) {
+                if (e.lengthComputable) {
+                    var percent = Math.round((e.loaded / e.total) * 100);
+                    document.getElementById('progressBar').style.width = percent + '%';
+                }
+            });
+            
+            xhr.onload = function() {
+                document.getElementById('uploadProgress').style.display = 'none';
+                document.getElementById('fileInput').value = '';
+                
+                if (xhr.status === 200) {
+                    var response = JSON.parse(xhr.responseText);
+                    if (response.success) {
+                        showToast('File uploaded: ' + file.name, 'success');
+                        loadMessages(currentChatId);
+                    } else {
+                        showToast('Failed: ' + response.message, 'error');
+                    }
+                } else {
+                    showToast('Upload failed. Please try again.', 'error');
+                }
+            };
+            
+            xhr.onerror = function() {
+                document.getElementById('uploadProgress').style.display = 'none';
+                document.getElementById('fileInput').value = '';
+                showToast('Upload failed. Please try again.', 'error');
+            };
+            
+            xhr.open('POST', '/PrivateChat/UploadFile');
+            xhr.send(formData);
+        }
+
+        // ========== Delete Chat ==========
+        function deleteChat(chatId) {
+            if (!confirm('Delete this chat? All messages will be lost!')) return;
+            
+            fetch('/PrivateChat/DeleteChat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'chatId=' + chatId
+            })
+            .then(function(response) { return response.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    showToast('Chat deleted!', 'success');
+                    loadChats();
+                    if (currentChatId === chatId) {
+                        currentChatId = 0;
+                        document.getElementById('chatMessages').innerHTML = '<div class="text-center text-muted my-5"><p>Select a chat to start messaging</p></div>';
+                    }
+                } else {
+                    showToast('Failed: ' + data.message, 'error');
+                }
+            })
+            .catch(function(err) {
+                console.error('Delete chat error:', err);
+                showToast('Failed to delete chat', 'error');
+            });
+        }
+
+        // ========== Display Messages ==========
+        function displayMessages(messages) {
+            var container = document.getElementById('chatMessages');
+            container.innerHTML = '';
+            
+            if (messages && messages.length > 0) {
+                for (var i = 0; i < messages.length; i++) {
+                    displayMessage(messages[i]);
+                }
+            } else {
+                container.innerHTML = '<div class="text-center text-muted my-5"><p>No messages yet. Say hello!</p></div>';
+            }
+        }
+
+        function displayMessage(message) {
+            var container = document.getElementById('chatMessages');
+            var div = document.createElement('div');
+            div.className = 'message received';
+            
+            var userId = '@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value';
+            if (message.senderId === userId) {
+                div.className = 'message sent';
+            }
+            
+            var senderName = message.sender?.fullName || 'User';
+            var time = new Date(message.timestamp).toLocaleTimeString();
+            
+            var contentHtml = '';
+            
+            if (message.filePath) {
+                if (message.isImage) {
+                    var imageUrl = '/' + message.filePath;
+                    contentHtml = '<div class="file-attachment"><img src="' + imageUrl + '" alt="' + message.fileName + '" onclick="openImagePreview(\'' + imageUrl + '\')" /><div style="font-size: 12px; color: #666; margin-top: 3px;">' + message.fileName + '</div></div>';
+                } else {
+                    var fileIcon = '📄';
+                    if (message.fileType === 'application/pdf') fileIcon = '📕';
+                    else if (message.fileType === 'application/msword' || message.fileType.indexOf('word') !== -1) fileIcon = '📘';
+                    else if (message.fileType === 'text/plain') fileIcon = '📝';
+                    
+                    var fileSize = message.fileSize ? (message.fileSize / 1024).toFixed(1) + ' KB' : '';
+                    
+                    contentHtml = '<div class="file-attachment"><a href="/' + message.filePath + '" download="' + message.fileName + '" target="_blank"><span class="file-icon">' + fileIcon + '</span> ' + message.fileName + (fileSize ? ' <span class="file-size">(' + fileSize + ')</span>' : '') + '</a></div>';
+                }
+            }
+            
+            if (message.content) {
+                contentHtml += message.content;
+            }
+            
+            div.innerHTML = '<div class="bubble"><strong>' + senderName + '</strong><br />' + contentHtml + '<div class="time">' + time + '</div></div>';
+            
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // ========== Image Preview ==========
+        function openImagePreview(imageUrl) {
+            document.getElementById('previewImage').src = imageUrl;
+            document.getElementById('imagePreviewModal').style.display = 'flex';
+        }
+
+        function closeImagePreview() {
+            document.getElementById('imagePreviewModal').style.display = 'none';
+        }
+
+        // ========== VIDEO CALL FUNCTIONS ==========
+        var peerConnection = null;
+        var localStream = null;
+        var remoteStream = null;
+        var callInProgress = false;
+        var callTargetUserId = null;
+        var isCaller = false;
+        var callTimer = null;
+        var callSeconds = 0;
+
+        var rtcConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+        };
+
+        function showIncomingCall(callerId, callerName, profilePicture) {
+            if (callInProgress) {
+                connection.invoke("RejectCall", callerId).catch(function() {});
+                return;
+            }
+            
+            document.getElementById('callerName').textContent = callerName;
+            var avatar = document.getElementById('callerAvatar');
+            if (profilePicture) {
+                avatar.innerHTML = '<img src="' + profilePicture + '" style="width:60px;height:60px;border-radius:50%;object-fit:cover;">';
+            } else {
+                avatar.textContent = callerName.charAt(0).toUpperCase();
+            }
+            document.getElementById('incomingCallModal').classList.add('active');
+            callTargetUserId = callerId;
+            isCaller = false;
+        }
+
+        function acceptCall() {
+            document.getElementById('incomingCallModal').classList.remove('active');
+            startCall(false);
+            connection.invoke("AcceptCall", callTargetUserId).catch(function() {});
+        }
+
+        function rejectCall() {
+            if (callTargetUserId) {
+                connection.invoke("RejectCall", callTargetUserId).catch(function() {});
+            }
+            document.getElementById('incomingCallModal').classList.remove('active');
+            callTargetUserId = null;
+        }
+
+        function startCall(isInitiator) {
+            isCaller = isInitiator;
+            callInProgress = true;
+            
+            document.getElementById('videoCallContainer').classList.add('active');
+            document.getElementById('ringingText').style.display = 'block';
+            document.getElementById('remoteCallerName').textContent = isInitiator ? 'Calling...' : 'Connecting...';
+            
+            createPeerConnection(isInitiator);
+        }
+
+        function createPeerConnection(isInitiator) {
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            
+            peerConnection = new RTCPeerConnection(rtcConfig);
+            
+            peerConnection.onicecandidate = function(event) {
+                if (event.candidate) {
+                    connection.invoke("SendSignal", callTargetUserId, JSON.stringify({
+                        type: 'candidate',
+                        candidate: event.candidate
+                    })).catch(function(err) { console.error('ICE candidate error:', err); });
+                }
+            };
+            
+            peerConnection.ontrack = function(event) {
+                if (event.streams && event.streams[0]) {
+                    remoteStream = event.streams[0];
+                    document.getElementById('remoteVideo').srcObject = remoteStream;
+                    document.getElementById('ringingText').style.display = 'none';
+                    document.getElementById('remoteCallerName').textContent = 'Connected';
+                    startCallTimer();
+                }
+            };
+            
+            navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+                .then(function(stream) {
+                    localStream = stream;
+                    localStream.getTracks().forEach(function(track) {
+                        peerConnection.addTrack(track, localStream);
+                    });
+                    
+                    if (!document.querySelector('#localVideo')) {
+                        var videoContainer = document.querySelector('.video-call-videos');
+                        var localVideo = document.createElement('video');
+                        localVideo.id = 'localVideo';
+                        localVideo.autoplay = true;
+                        localVideo.playsInline = true;
+                        localVideo.muted = true;
+                        localVideo.style.cssText = 'position:absolute;bottom:100px;right:20px;width:150px;height:100px;border-radius:8px;object-fit:cover;border:2px solid #fff;z-index:5;';
+                        videoContainer.appendChild(localVideo);
+                    }
+                    document.getElementById('localVideo').srcObject = localStream;
+                    
+                    if (isInitiator) {
+                        peerConnection.createOffer()
+                            .then(function(offer) {
+                                return peerConnection.setLocalDescription(offer);
+                            })
+                            .then(function() {
+                                connection.invoke("SendSignal", callTargetUserId, JSON.stringify({
+                                    type: 'offer',
+                                    sdp: peerConnection.localDescription
+                                })).catch(function(err) { console.error('Offer error:', err); });
+                            })
+                            .catch(function(err) { console.error('Create offer error:', err); });
+                    }
+                })
+                .catch(function(err) {
+                    console.error('GetUserMedia error:', err);
+                    showToast('Could not access camera/microphone: ' + err.message, 'error');
+                    endCall();
+                });
+        }
+
+        function handleSignal(signalData) {
+            try {
+                var data = JSON.parse(signalData);
+                
+                if (data.type === 'offer') {
+                    peerConnection.setRemoteDescription(new RTCSessionDescription(data.sdp))
+                        .then(function() {
+                            return peerConnection.createAnswer();
+                        })
+                        .then(function(answer) {
+                            return peerConnection.setLocalDescription(answer);
+                        })
+                        .then(function() {
+                            connection.invoke("SendSignal", callTargetUserId, JSON.stringify({
+                                type: 'answer',
+                                sdp: peerConnection.localDescription
+                            })).catch(function(err) { console.error('Answer error:', err); });
+                        })
+                        .catch(function(err) { console.error('Handle offer error:', err); });
+                } else if (data.type === 'answer') {
+                    peerConnection.setRemoteDescription(new RTCSessionDescription(data.sdp))
+                        .catch(function(err) { console.error('Handle answer error:', err); });
+                } else if (data.type === 'candidate') {
+                    peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate))
+                        .catch(function(err) { console.error('Add ICE candidate error:', err); });
+                }
+            } catch (err) {
+                console.error('Handle signal error:', err);
+            }
+        }
+
+        function endCall() {
+            if (callTimer) {
+                clearInterval(callTimer);
+                callTimer = null;
+            }
+            callSeconds = 0;
+            document.getElementById('callDuration').textContent = '00:00';
+            
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            
+            if (localStream) {
+                localStream.getTracks().forEach(function(track) {
+                    track.stop();
+                });
+                localStream = null;
+            }
+            
+            var localVideo = document.getElementById('localVideo');
+            if (localVideo) {
+                localVideo.remove();
+            }
+            
+            var remoteVideo = document.getElementById('remoteVideo');
+            if (remoteVideo) {
+                remoteVideo.srcObject = null;
+            }
+            
+            document.getElementById('videoCallContainer').classList.remove('active');
+            document.getElementById('ringingText').style.display = 'none';
+            document.getElementById('remoteCallerName').textContent = '';
+            document.getElementById('incomingCallModal').classList.remove('active');
+            
+            callInProgress = false;
+            
+            if (callTargetUserId) {
+                connection.invoke("EndCall", callTargetUserId).catch(function() {});
+                callTargetUserId = null;
+            }
+        }
+
+        function startCallTimer() {
+            if (callTimer) {
+                clearInterval(callTimer);
+            }
+            callSeconds = 0;
+            callTimer = setInterval(function() {
+                callSeconds++;
+                var mins = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+                var secs = String(callSeconds % 60).padStart(2, '0');
+                document.getElementById('callDuration').textContent = mins + ':' + secs;
+            }, 1000);
+        }
+
+        function toggleMic() {
+            if (!localStream) return;
+            var audioTrack = localStream.getAudioTracks()[0];
+            if (audioTrack) {
+                audioTrack.enabled = !audioTrack.enabled;
+                var btn = document.getElementById('toggleMicBtn');
+                btn.classList.toggle('muted');
+                btn.textContent = audioTrack.enabled ? '🎤' : '🔇';
+            }
+        }
+
+        function toggleVideo() {
+            if (!localStream) return;
+            var videoTrack = localStream.getVideoTracks()[0];
+            if (videoTrack) {
+                videoTrack.enabled = !videoTrack.enabled;
+                var btn = document.getElementById('toggleVideoBtn');
+                btn.classList.toggle('video-off');
+                btn.textContent = videoTrack.enabled ? '📹' : '🚫';
+            }
+        }
+
+        function initiateCall(userId, userName) {
+            if (callInProgress) {
+                showToast('Already in a call', 'error');
+                return;
+            }
+            
+            if (userId === currentUserId) {
+                showToast('Cannot call yourself', 'error');
+                return;
+            }
+            
+            callTargetUserId = userId;
+            isCaller = true;
+            startCall(true);
+            connection.invoke("InitiateCall", userId, userName).catch(function(err) {
+                console.error('Initiate call error:', err);
+                showToast('Failed to initiate call: ' + err, 'error');
+                endCall();
+            });
+        }
+
+        // ========== Close Modals ==========
+        window.onclick = function(e) {
+            if (e.target == document.getElementById('imagePreviewModal')) closeImagePreview();
+            if (e.target == document.getElementById('incomingCallModal')) {
+                document.getElementById('incomingCallModal').classList.remove('active');
+                if (callTargetUserId) {
+                    connection.invoke("RejectCall", callTargetUserId).catch(function() {});
+                    callTargetUserId = null;
+                }
+            }
+        };
+
+        // ========== Init ==========
+        console.log('🚀 Private Chats loaded with Video Calls!');
+        
+        if (currentChatId > 0) {
+            loadMessages(currentChatId);
+        }
+        
+        initSignalR();
+    </script>
+</body>
+</html>

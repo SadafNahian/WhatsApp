@@ -1,0 +1,74 @@
+﻿@{
+    ViewData["Title"] = "WhatsApp Clone";
+}
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 text-center">
+            <div class="card shadow-lg">
+                <div class="card-body py-5">
+                    <h1 class="display-3 mb-4">💬 WhatsApp Clone</h1>
+                    <p class="lead text-muted">Real-time chat application built with ASP.NET Core MVC and SignalR</p>
+                    <hr />
+                    
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <div class="mt-4">
+                            <p>Welcome, <strong>@User.Identity.Name</strong>!</p>
+                            <a asp-controller="Chat" asp-action="Index" class="btn btn-primary btn-lg me-3">
+                                Group Chats
+                            </a>
+                            <a asp-controller="PrivateChat" asp-action="Index" class="btn btn-success btn-lg me-3">
+                                Private Chats
+                            </a>
+                            <a asp-controller="Profile" asp-action="Index" class="btn btn-info btn-lg me-3">
+                                👤 My Profile
+                            </a>
+                            <a asp-controller="Account" asp-action="Logout" class="btn btn-outline-danger btn-lg">
+                                Logout
+                            </a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mt-4">
+                            <a asp-controller="Account" asp-action="Login" class="btn btn-primary btn-lg me-3">
+                                Login
+                            </a>
+                            <a asp-controller="Account" asp-action="Register" class="btn btn-outline-success btn-lg">
+                                Register
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+            
+            <div class="row mt-5">
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body">
+                            <h5 class="card-title">📡 Real-time</h5>
+                            <p class="card-text">Messages appear instantly using SignalR WebSockets</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body">
+                            <h5 class="card-title">🔐 Secure</h5>
+                            <p class="card-text">User authentication with ASP.NET Core Identity</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body">
+                            <h5 class="card-title">📎 File Sharing</h5>
+                            <p class="card-text">Share images, documents, and files in chat</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

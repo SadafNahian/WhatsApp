@@ -1,0 +1,348 @@
+﻿@model WhatsApp.Models.AppUser
+@{
+    ViewData["Title"] = ViewBag.IsOwnProfile ? "My Profile" : $"{Model.FullName}'s Profile";
+    var isOwnProfile = ViewBag.IsOwnProfile;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"]</title>
+    <style>
+        body { background: #f0f2f5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .profile-container { max-width: 600px; margin: 40px auto; padding: 20px; }
+        
+        .profile-card { background: white; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); overflow: hidden; }
+        .profile-header { background: #075e54; color: white; padding: 30px; text-align: center; }
+        .profile-header h3 { margin: 0; }
+        .profile-body { padding: 30px; }
+        
+        .profile-picture-container {
+            width: 150px;
+            height: 150px;
+            margin: -75px auto 20px;
+            position: relative;
+            cursor: pointer;
+        }
+        .profile-picture-container img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 5px solid white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .profile-picture-container .upload-overlay {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            background: #075e54;
+            color: white;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid white;
+            font-size: 18px;
+        }
+        .profile-picture-container .upload-overlay:hover {
+            background: #054740;
+        }
+        .profile-picture-container input[type="file"] {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+        
+        .profile-field { margin-bottom: 20px; }
+        .profile-field label { display: block; font-weight: 600; color: #333; margin-bottom: 5px; font-size: 14px; }
+        .profile-field .value { color: #666; font-size: 16px; padding: 8px 0; }
+        .profile-field input, .profile-field textarea, .profile-field select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        .profile-field input:focus, .profile-field textarea:focus, .profile-field select:focus {
+            border-color: #075e54;
+            outline: none;
+        }
+        .profile-field textarea { min-height: 80px; resize: vertical; }
+        
+        .btn-save { 
+            background: #075e54; 
+            color: white; 
+            border: none; 
+            padding: 12px 30px; 
+            border-radius: 25px; 
+            font-size: 16px; 
+            cursor: pointer; 
+            width: 100%;
+        }
+        .btn-save:hover { background: #054740; }
+        .btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
+        
+        .btn-remove-picture {
+            background: none;
+            border: none;
+            color: #dc3545;
+            cursor: pointer;
+            font-size: 14px;
+            text-decoration: underline;
+            padding: 5px;
+        }
+        .btn-remove-picture:hover { color: #a71d2a; }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .status-badge.online { background: #28a745; color: white; }
+        .status-badge.away { background: #ffc107; color: #333; }
+        .status-badge.busy { background: #dc3545; color: white; }
+        .status-badge.offline { background: #6c757d; color: white; }
+        
+        .nav-links { display: flex; gap: 15px; align-items: center; }
+        .nav-links a { color: #075e54; text-decoration: none; font-weight: 500; }
+        .nav-links a:hover { text-decoration: underline; }
+        .nav-links a.active { color: #075e54; }
+        
+        .toast { 
+            position: fixed; 
+            bottom: 20px; 
+            right: 20px; 
+            padding: 15px 25px; 
+            border-radius: 8px; 
+            z-index: 2000; 
+            display: none; 
+            max-width: 350px; 
+            color: white; 
+        }
+        .toast.error { background: #dc3545; }
+        .toast.success { background: #28a745; }
+        .toast.info { background: #17a2b8; }
+    </style>
+</head>
+<body>
+    <div class="profile-container">
+        <div class="profile-card">
+            <div class="profile-header">
+                <h3>@(isOwnProfile ? "My Profile" : $"{Model.FullName}'s Profile")</h3>
+            </div>
+            <div class="profile-body">
+                <!-- Profile Picture -->
+                <div class="profile-picture-container">
+                    @if (!string.IsNullOrEmpty(Model.ProfilePictureUrl))
+                    {
+                        <img src="@Model.ProfilePictureUrl" alt="@Model.FullName" id="profileImage" />
+                    }
+                    else
+                    {
+                        <img src="https://ui-avatars.com/api/?name=@(Model.FullName ?? Model.UserName)&background=075e54&color=fff&size=150" alt="@Model.FullName" id="profileImage" />
+                    }
+                    @if (isOwnProfile)
+                    {
+                        <div class="upload-overlay">📷</div>
+                        <input type="file" id="profilePictureInput" accept="image/*" />
+                    }
+                </div>
+                
+                @if (isOwnProfile)
+                {
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <button class="btn-remove-picture" id="removePictureBtn">Remove Profile Picture</button>
+                    </div>
+                }
+                
+                @if (!isOwnProfile)
+                {
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        @if (Model.IsOnline)
+                        {
+                            <span class="status-badge online">🟢 Online</span>
+                        }
+                        else
+                        {
+                            <span class="status-badge offline">⚪ Offline</span>
+                        }
+                        <span style="margin-left: 15px; color: #999; font-size: 14px;">
+                            Last active: @Model.LastActiveAt.ToString("MMM d, yyyy h:mm tt")
+                        </span>
+                    </div>
+                }
+                
+                <form id="profileForm">
+                    <input type="hidden" name="userId" value="@Model.Id" />
+                    
+                    <div class="profile-field">
+                        <label>Username</label>
+                        <div class="value">@Model.UserName</div>
+                    </div>
+                    
+                    <div class="profile-field">
+                        <label for="fullName">Full Name</label>
+                        @if (isOwnProfile)
+                        {
+                            <input type="text" id="fullName" name="fullName" value="@Model.FullName" />
+                        }
+                        else
+                        {
+                            <div class="value">@Model.FullName</div>
+                        }
+                    </div>
+                    
+                    <div class="profile-field">
+                        <label for="bio">Bio</label>
+                        @if (isOwnProfile)
+                        {
+                            <textarea id="bio" name="bio" placeholder="Tell others about yourself...">@Model.Bio</textarea>
+                        }
+                        else
+                        {
+                            <div class="value">@(string.IsNullOrEmpty(Model.Bio) ? "No bio yet" : Model.Bio)</div>
+                        }
+                    </div>
+                    
+                    @if (isOwnProfile)
+                    {
+                        <div class="profile-field">
+                            <label for="status">Status</label>
+                            <select id="status" name="status">
+                                <option value="">Select status...</option>
+                                <option value="Online" selected="@(Model.Status == "Online")">🟢 Online</option>
+                                <option value="Away" selected="@(Model.Status == "Away")">🟡 Away</option>
+                                <option value="Busy" selected="@(Model.Status == "Busy")">🔴 Busy</option>
+                            </select>
+                        </div>
+                        
+                        <button type="submit" class="btn-save" id="saveBtn">💾 Save Profile</button>
+                    }
+                    else
+                    {
+                        <div style="margin-top: 20px; text-align: center;">
+                            <a href="/PrivateChat/Index" class="btn-save" style="display: inline-block; text-decoration: none; width: auto; padding: 12px 40px;">💬 Send Message</a>
+                        </div>
+                    }
+                </form>
+                
+                <div style="margin-top: 20px; text-align: center; border-top: 1px solid #eee; padding-top: 20px;">
+                    <div class="nav-links" style="justify-content: center;">
+                        <a href="/Chat">Group Chats</a>
+                        <a href="/PrivateChat">Private Chats</a>
+                        <a href="/Profile" class="active">Profile</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        // ========== Toast ==========
+        function showToast(msg, type = 'info') {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = `toast ${type}`;
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 4000);
+        }
+
+        // ========== Profile Form Submit ==========
+        document.getElementById('profileForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            const btn = document.getElementById('saveBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            
+            fetch('/Profile/UpdateProfile', {
+                method: 'POST',
+                body: new URLSearchParams(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast(data.message, 'error');
+                    btn.disabled = false;
+                    btn.textContent = '💾 Save Profile';
+                }
+            })
+            .catch(err => {
+                showToast('Error saving profile: ' + err.message, 'error');
+                btn.disabled = false;
+                btn.textContent = '💾 Save Profile';
+            });
+        });
+
+        // ========== Profile Picture Upload ==========
+        document.getElementById('profilePictureInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('profilePicture', file);
+            
+            showToast('Uploading image...', 'info');
+            
+            fetch('/Profile/UploadProfilePicture', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    document.getElementById('profileImage').src = data.imageUrl + '?t=' + Date.now();
+                } else {
+                    showToast(data.message, 'error');
+                }
+            })
+            .catch(err => {
+                showToast('Error uploading image: ' + err.message, 'error');
+            });
+            
+            this.value = '';
+        });
+
+        // ========== Remove Profile Picture ==========
+        document.getElementById('removePictureBtn')?.addEventListener('click', function() {
+            if (!confirm('Remove your profile picture?')) return;
+            
+            fetch('/Profile/RemoveProfilePicture', {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    const img = document.getElementById('profileImage');
+                    const name = '@(Model.FullName ?? Model.UserName)';
+                    img.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=075e54&color=fff&size=150&t=${Date.now()}`;
+                } else {
+                    showToast(data.message, 'error');
+                }
+            })
+            .catch(err => {
+                showToast('Error removing image: ' + err.message, 'error');
+            });
+        });
+    </script>
+</body>
+</html>
